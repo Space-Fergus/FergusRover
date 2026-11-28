@@ -14,7 +14,7 @@ bool ProtocolParser::parse(const String& json, IncomingMessage& message) {
     JsonDocument doc;
 
     // Deserialize the JSON string.
-    DeserializationError error = deserializeJson(doc, json);
+    DeserializationError error = deserializeJson(doc, json.c_str());
 
     // Reject malformed JSON.
     if (error) {

@@ -87,11 +87,10 @@ fault reset command was accepted or rejected.
 
 ## 6. Sequence Numbers
 
-The Raspberry Pi assigns a sequence number to every
-outgoing message, including drive, stop and clear_fault.
+The Raspberry Pi assigns a monotonically increasing unsigned 32-bit sequence number to every outgoing message, including drive, stop and clear_fault. The ESP32 accepts only newer sequence numbers, using wrap-around-aware comparison. Duplicate or stale commands are rejected and do not refresh the drive timeout. A protocol-valid command consumes its sequence number even when the safety state rejects its execution; malformed or protocol-invalid messages do not consume it.
 
 The ESP32 copies the original command's sequence number
-into the corresponding ACK.
+into the corresponding ACK. ACK JSON is serialized as one newline-terminated UART frame.
 
 This allows the Raspberry Pi to match an ACK with
 the command that generated it.

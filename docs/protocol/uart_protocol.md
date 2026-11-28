@@ -58,7 +58,18 @@ Values between -100 and 100 represent intermediate motor commands.
 
 The array contains six elements, one for each motor.
 
-**Note:** The exact mapping between array indices and physical motor positions (M1–M6) must be defined separately.
+The array index mapping used by the firmware is:
+
+| Array index | Logical motor |
+|---:|---|
+| 0 | Front Left |
+| 1 | Rear Left |
+| 2 | Front Right |
+| 3 | Rear Right |
+| 4 | Middle Left |
+| 5 | Middle Right |
+
+This mapping is a logical protocol contract. The physical direction polarity of each installed motor is configured independently in `include/pins.h`.
 
 ### 3.2. Stop Command
 
@@ -73,6 +84,20 @@ Example:
     }
 
 The ESP32 must stop all motors when it receives a valid stop command.
+
+### 3.3. Clear Fault Command
+
+The `clear_fault` message requests explicit recovery from `FAIL_STOPPED`. It is accepted only while a fault is latched and never starts the motors.
+
+Example:
+
+    {
+        "v": 1,
+        "type": "clear_fault",
+        "seq_num": 7
+    }
+
+After an accepted recovery, the state becomes `STOPPED`. A new, newer drive command is required to move.
 
 ## 4. ESP32 → Raspberry Pi
 
@@ -119,22 +144,24 @@ The following safety rules apply:
 5. Invalid messages and commands must never cause unintended motor movement.
 6. The ESP32 must validate motor command values before executing them.
 
-A heartbeat message must not extend the drive-command timeout.
+A heartbeat message must not extend the drive-command timeout. Only a fully parsed, validated, non-stale, successfully dispatched non-zero drive command refreshes the timeout.
 
-## 6. Protocol Parameters — To Be Defined
+## 6. Protocol Parameters
 
-The following parameters have not yet been finalized:
+The initial v1 configuration is:
 
-- UART baud rate.
-- Drive command transmission interval.
-- Drive-command timeout.
-- Maximum message length.
-- ACK transmission policy.
-- Motor index mapping (M1–M6).
+- UART baud rate: `115200`.
+- Drive command transmission interval: `50 ms` (20 Hz).
+- Drive-command timeout: `250 ms`.
+- Maximum message length: `128 bytes`, including the terminating newline.
+- ACK policy: ACK required for `stop` and `clear_fault`; no ACK for periodic `drive`.
+- Motor index mapping: FL, RL, FR, RR, ML, MR (indices 0 through 5).
 
-These parameters will be determined during implementation and testing.
+Sequence numbers are unsigned 32-bit integers. The ESP32 accepts only sequence numbers newer than the last protocol-valid message. Comparison uses wrap-around-aware serial-number arithmetic; a difference of zero or at least `2^31` is treated as duplicate/stale. A protocol-valid command consumes its sequence number even if the current safety state rejects execution. Malformed JSON and messages that fail protocol validation do not advance it. The Raspberry Pi should maintain its sequence counter monotonically while connected to an ESP32 session.
 
-## 7. Future Extensions
+Each motor channel uses one PWM output and one direction output. The signed `motors[]` value determines direction and magnitude: positive is logical forward, negative is logical reverse, and zero means no PWM output. The initial firmware defaults are 20 kHz PWM and 10-bit duty resolution; verify these settings against the exact driver module documentation.
+
+## 8. Future Extensions
 
 Future protocol versions may include:
 

@@ -7,6 +7,16 @@ namespace Protocol {
     // Number of DC motors controlled by the rover.
     constexpr uint8_t MOTOR_COUNT = 6;
 
+    // Index positions in the v1 `motors` JSON array.
+    enum class MotorIndex : uint8_t {
+        FrontLeft = 0,
+        RearLeft = 1,
+        FrontRight = 2,
+        RearRight = 3,
+        MiddleLeft = 4,
+        MiddleRight = 5
+    };
+
 
     // Types of commands received from Raspberry Pi.
     enum class MessageType {

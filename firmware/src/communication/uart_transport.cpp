@@ -3,8 +3,6 @@
 #include "config.h"
 #include "pins.h"
 
-
-// Initialize UART with configured pins and baud rate.
 void UartTransport::begin() {
     serial.begin(
         Config::UART::BAUD_RATE,
@@ -14,67 +12,66 @@ void UartTransport::begin() {
     );
 }
 
-
-// Read incoming bytes until a complete message is received.
 bool UartTransport::receiveMessage(String& message) {
     while (serial.available() > 0) {
-        char incomingByte = serial.read();
+        const char incomingByte = static_cast<char>(serial.read());
 
-        // A newline character marks the end of a message.
         if (incomingByte == '\n') {
-
-            // Discard the entire message if the buffer overflowed.
             if (bufferOverflow) {
                 bufferOverflow = false;
                 receiveBuffer = "";
                 continue;
             }
 
-            // Remove carriage return if CRLF line endings are used.
+            // Support CRLF while keeping the newline in the wire-length limit.
             if (receiveBuffer.endsWith("\r")) {
                 receiveBuffer.remove(receiveBuffer.length() - 1);
             }
 
-            // Ignore empty messages.
             if (receiveBuffer.length() == 0) {
                 continue;
             }
 
-            // Return the completed message and clear the buffer.
             message = receiveBuffer;
             receiveBuffer = "";
-
             return true;
         }
 
-        // Ignore remaining bytes of an oversized message.
+        // Once overflowed, discard bytes through the end of this frame.
         if (bufferOverflow) {
             continue;
         }
 
-        // Store the byte if the buffer has available space.
-        if (receiveBuffer.length() < Config::UART::MAX_MESSAGE_LENGTH) {
+        // MAX_MESSAGE_LENGTH includes '\n', so at most MAX-1 bytes may be
+        // stored before the terminating newline arrives.
+        constexpr size_t MAX_PAYLOAD_LENGTH =
+            Config::UART::MAX_MESSAGE_LENGTH - 1U;
+
+        if (receiveBuffer.length() < MAX_PAYLOAD_LENGTH) {
             receiveBuffer += incomingByte;
         } else {
-            // Mark the message as invalid and discard its contents.
             bufferOverflow = true;
             receiveBuffer = "";
         }
     }
 
-    // No complete message is available yet.
     return false;
 }
 
-
-// Send a message followed by a newline character.
-void UartTransport::sendMessage(const String& message) {
-
-    // Reject messages that exceed the configured size limit.
-    if (message.length() > Config::UART::MAX_MESSAGE_LENGTH) {
-        return;
+bool UartTransport::sendMessage(const String& message) {
+    // A transport frame must be a single line and include room for '\n'.
+    if (message.indexOf('\n') >= 0 || message.indexOf('\r') >= 0) {
+        return false;
     }
 
-    serial.print(message);
-    serial.write('\n');
+    if (message.length() + 1U > Config::UART::MAX_MESSAGE_LENGTH) {
+        return false;
+    }
+
+    const size_t written = serial.print(message);
+    if (written != message.length()) {
+        return false;
+    }
+
+    return serial.write('\n') == 1;
 }

@@ -31,6 +31,7 @@ The rover remains in this state until an explicit fault reset command is receive
 | DRIVING | Drive-command timeout | FAIL_STOPPED |
 | STOPPED | Invalid command | STOPPED |
 | FAIL_STOPPED | Drive command | FAIL_STOPPED |
+| FAIL_STOPPED | Stop command | FAIL_STOPPED |
 | FAIL_STOPPED | Connection restored | FAIL_STOPPED |
 | FAIL_STOPPED | Valid clear_fault command | STOPPED |
 
@@ -41,10 +42,10 @@ The rover remains in this state until an explicit fault reset command is receive
 3. Only valid drive commands can refresh the drive-command timeout.
 4. Invalid messages must not refresh the timeout.
 5. A stop command must immediately stop all motors.
-6. If the drive-command timeout expires, the ESP32 must enter FAIL_STOPPED.
+6. If the drive-command timeout expires, the ESP32 must enter FAIL_STOPPED. A detected motor-output initialization or write failure also latches FAIL_STOPPED.
 7. While in FAIL_STOPPED, all drive commands must be rejected.
 8. Restoring the UART connection must not automatically clear the fault.
-9. Only an explicit clear_fault command can clear the fault.
+9. A normal stop command must not clear FAIL_STOPPED. Only an explicit clear_fault command can clear the fault.
 10. A clear_fault command must never start the motors.
 11. A new drive command is required to resume movement.
 

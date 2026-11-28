@@ -1,79 +1,65 @@
+# Fergus ARES Rover — ESP32 Firmware
+
 ## Firmware Architecture
 
-The firmware is divided into several independent
-modules, each responsible for a specific part
-of the rover's low-level software.
+The firmware is divided into independent modules. Raspberry Pi communication uses UART2 (`GPIO16` RX, `GPIO17` TX) at 115200 baud. JSON frames are newline-delimited.
 
-### Module Responsibilities
+### Communication
 
-#### Communication
+- `UartTransport` receives and transmits complete newline-delimited frames.
+- `ProtocolParser` converts incoming JSON into protocol structures.
+- `ProtocolValidator` validates protocol version, required fields and motor values.
+- `ProtocolHandler` applies sequence-number freshness checks and coordinates command execution.
+- `ProtocolSerializer` serializes ACK messages into JSON.
 
-Responsible for communication between the Raspberry Pi
-and ESP32 over UART.
+### Control and Safety
 
-Responsibilities:
-- Receiving UART messages.
-- Parsing incoming protocol messages.
-- Validating message structure and values.
-- Sending acknowledgments (ACK).
+- `CommandDispatcher` routes validated commands.
+- `SafetyController` manages `STOPPED`, `DRIVING` and latched `FAIL_STOPPED` states.
+- `MotorController` converts signed percentages (`-100..100`) to PWM duty and a DIR output for each of the six driver channels.
 
-#### Safety
+The Safety Layer must authorize a drive command before motor outputs are changed. A drive timeout stops all PWM outputs and latches `FAIL_STOPPED`. A normal `stop` command cannot clear this fault. Only an accepted `clear_fault` command returns the state to `STOPPED`; it never starts the motors.
 
-Responsible for rover movement authorization
-and safety state management.
+## Motor Array Mapping
 
-Responsibilities:
-- Managing the rover safety state machine.
-- Monitoring drive-command timeout.
-- Authorizing or rejecting movement commands.
-- Handling stop commands.
-- Handling fault recovery.
-- Requesting motor stop when a safety fault occurs.
+The JSON `motors` array uses this order:
 
-#### Motors
+| Index | Motor |
+|---:|---|
+| 0 | Front Left |
+| 1 | Rear Left |
+| 2 | Front Right |
+| 3 | Rear Right |
+| 4 | Middle Left |
+| 5 | Middle Right |
 
-Responsible for controlling the six DC motors.
+Pin assignments remain in `include/pins.h`. Per-motor DIR polarity can be inverted through `Pins::Motors::DIRECTION_INVERTED`. Its initial values are all `false`; actual forward direction depends on the motor wiring and installation orientation.
 
-Responsibilities:
-- Controlling motor PWM signals.
-- Controlling motor direction.
-- Applying motor commands.
-- Stopping all motors.
+## PWM Configuration
 
-#### Sensors
+Initial PWM defaults are 20 kHz and 10-bit resolution, configured in `include/config.h`. Confirm that the exact driver modules support these settings. `100` maps to the maximum 10-bit duty value; `-100` selects reverse direction at the same duty; `0` sets PWM duty to zero.
 
-Responsible for communication with onboard sensors
-and collecting sensor data.
+The source supports both Arduino-ESP32 2.x channel-based LEDC calls and 3.x pin-based LEDC calls.
 
-Initial sensors:
-- MPU6050
-- BME280
+## Protocol Behavior
 
-## Module Interaction
+- Drive messages are sent periodically (initially every 50 ms) while movement is requested.
+- The ESP32 drive-command timeout is 250 ms.
+- Drive messages do not receive ACKs. `stop` and `clear_fault` do.
+- Sequence numbers are unsigned 32-bit values; duplicate/stale messages are rejected.
+- The maximum frame size is 128 bytes including `\n`.
 
-The firmware uses the following command processing flow:
+See `../docs/protocol/` for the protocol and state-machine documents.
 
-1. Communication receives a complete UART message.
-2. The protocol handler parses and validates the message.
-3. Validated commands are passed to the Safety module.
-4. Safety checks whether the command is allowed
-   in the current state.
-5. If movement is authorized, Safety passes the
-   motor command to the Motors module.
-6. Motors applies the requested motor outputs.
+## Build and Test
 
-The Safety module is the only component authorized
-to decide whether motor movement is allowed.
+```bash
+pio run
+pio test
+```
 
-The Motors module does not independently authorize
-movement commands. It only applies commands received
-from the Safety module.
+The unit tests construct `MotorController(false)` / `ProtocolHandler(false)` so they do not configure physical motor outputs. The production application uses the default hardware-enabled constructors.
 
-## Safety Principles
+## Raspberry Pi UART Test Utility
 
-- The ESP32 must independently enforce movement safety.
-- Communication loss must result in a safe motor stop.
-- Invalid messages must not refresh the drive-command timeout.
-- Movement must not automatically resume after a safety fault.
-- Fault recovery requires an explicit command.
-- A new drive command is required after fault recovery.
+`tools/uart_drive_test.py` sends one selected motor command repeatedly at 20 Hz and sends `stop` at the end. It requires `pyserial` and defaults to `/dev/serial0`. It starts at sequence number 1, so reset the ESP32 first or supply a newer `--seq-start` value. The script does not automatically clear a latched safety fault.

@@ -68,7 +68,7 @@ The timeout is relevant while the ESP32 is in the DRIVING state.
 
 The maximum UART message length is:
 
-128 bytes, including the newline character.
+128 bytes total, including the terminating newline character. Therefore, the JSON payload before `\n` may contain at most 127 bytes (including an optional `\r` in CRLF framing).
 
 Messages exceeding this limit must be rejected.
 

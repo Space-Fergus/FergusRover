@@ -2,14 +2,17 @@
 
 #include <Arduino.h>
 
-// Handles low-level UART communication.
+// Handles low-level UART communication and newline-delimited framing.
 class UartTransport {
 public:
-    void begin(); // Initializes UART.
+    void begin();
 
-    bool receiveMessage(String& message); // Receives a complete message.
+    // Returns one complete, non-empty message without its line terminator.
+    bool receiveMessage(String& message);
 
-    void sendMessage(const String& message); // Sends a message.
+    // Sends one message followed by '\n'. Returns false if it cannot be sent
+    // as one protocol frame within the configured maximum length.
+    bool sendMessage(const String& message);
 
 private:
     HardwareSerial serial{2};
